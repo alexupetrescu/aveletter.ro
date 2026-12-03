@@ -111,11 +111,15 @@ def queue_email(key, *, recipient, idempotency_key, order=None, event=None,
     template = template or get_template(key)
     subject, body, html = render_template(template, template_context(order, invoice))
     enabled = template.enabled if send is None else send
+    reply_to = config.reply_to
+    if key == "staff_order" and reply_to.casefold() == recipient.casefold():
+        # A reply back to the recipient is redundant and triggers spam scoring.
+        reply_to = ""
     return OutgoingEmail.objects.get_or_create(idempotency_key=idempotency_key, defaults={
         "template_key": key, "order": order, "event": event, "invoice": invoice,
         "recipient": recipient, "subject": subject, "body": body, "html_body": html,
         "from_email": formataddr((config.sender_name, parseaddr(settings.DEFAULT_FROM_EMAIL)[1])),
-        "reply_to": config.reply_to,
+        "reply_to": reply_to,
         "status": OutgoingEmail.Status.PENDING if enabled else OutgoingEmail.Status.SKIPPED,
     })[0]
 

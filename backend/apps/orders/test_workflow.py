@@ -63,6 +63,25 @@ class WorkflowTests(TestCase):
         self.assertEqual(len(mail.outbox), 3)
         self.assertIn("ramburs", mail.outbox[0].body)
 
+    def test_staff_reply_to_omits_own_address_and_preserves_other_replies(self):
+        config = NotificationConfig.get_solo()
+        config.order_recipients = ["atelier@example.com", "manager@example.com"]
+        config.reply_to = "ATELIER@example.com"
+        config.save()
+
+        queue_order_placed(self.order)
+        while deliver_next():
+            pass
+
+        self.assertEqual(len(mail.outbox), 3)
+        messages = {message.to[0]: message for message in mail.outbox}
+        staff_message = messages["atelier@example.com"]
+        self.assertEqual(staff_message.reply_to, [])
+        self.assertNotIn("Reply-To", staff_message.message())
+        for recipient in (self.order.email, "manager@example.com"):
+            self.assertEqual(messages[recipient].reply_to, [config.reply_to])
+            self.assertEqual(messages[recipient].message()["Reply-To"], config.reply_to)
+
     def test_disabled_template_and_per_transition_override(self):
         template = get_template("in_production")
         template.enabled = False
